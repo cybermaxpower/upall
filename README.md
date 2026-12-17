@@ -2,7 +2,8 @@
 Update everything at once. ***upall*** is a simple Linux update utility that brings system packages, Flatpaks, and Snaps together under a single command.
 
 <p align="center">
-<img src="screenshot.png" width="600" alt="Script Screenshot">
+  <img src="screenshot.png" width="600" alt="Script Screenshot"><br>
+  <em>Example run on a Debian/Ubuntu-based system (also supports Arch-based distros).</em>
 </p>
 
 ## 🌟 Overview
@@ -42,7 +43,7 @@ Arch-based systems:
 ```bash
 sudo pacman -S curl
 ```
-Once "curl" is installed, continue with the installation instructions below.
+Once "curl" is installed, continue with the usage instructions below.
 
 ## 🚀 How to Install Using the Installer script (Recommended)
 The easiest way to install upall globally on your system is to use the installer script. This will automatically check your OS, install dependencies like `curl` if they are missing, download upall, and make it usable from anywhere.
