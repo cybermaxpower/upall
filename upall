@@ -9,7 +9,7 @@ set -euo pipefail
 # Author:       M. Wait (cybermaxpower) / https://github.com/cybermaxpower/upall
 # License:      MIT License
 # Version:      1.6.9
-# Date:         2026-12-03
+# Date:         2026-12-17
 # ==============================================================================
 
 VERSION="1.6.9"
@@ -39,7 +39,7 @@ Options:
   -v, --version       Show version number and exit
   -a, --about         Show author, license, and repository details
   -f, --full          Use 'apt full-upgrade -y' on Debian/Ubuntu (no effect on Arch)
-  -c, --clean         Clean APT orphans/cache (or paccache on Arch) and unused Flatpaks
+  -c, --clean         Remove APT/Pacman orphans, clean package caches, and unused Flatpaks
   -u, --clean-update  Run updates first, then clean up old packages
       --full-clean    Perform a full APT upgrade followed by cleanup
 HELP
@@ -219,6 +219,16 @@ elif [[ "$PKG_MANAGER" == "pacman" ]]; then
     fi
 
     if (( DO_CLEAN == 1 )); then
+        # Remove packages installed as dependencies that are no longer needed.
+        mapfile -t orphan_packages < <(pacman -Qdtq 2>/dev/null || true)
+
+        if (( ${#orphan_packages[@]} > 0 )); then
+            echo -e "\e[34m[MAINTENANCE]\e[0m Removing orphaned Pacman packages..."
+            sudo pacman -Rns --noconfirm "${orphan_packages[@]}"
+        else
+            echo -e "\e[34m[MAINTENANCE]\e[0m No orphaned Pacman packages found."
+        fi
+
         if command -v paccache >/dev/null 2>&1; then
             echo -e "\e[34m[MAINTENANCE]\e[0m Trimming old Pacman package cache with paccache..."
             sudo paccache -r || echo -e "\e[33m[WARN]\e[0m paccache encountered an issue."
@@ -283,8 +293,25 @@ if command -v flatpak >/dev/null 2>&1; then
 fi
 
 # ==========================================
-# 6. FINISH
+# 6. FINISH & POST-UPDATE NOTICES
 # ==========================================
+ORPHAN_NOTICE=0
+
+# Check only after a normal update. Cleanup modes have already handled orphans.
+if (( CLEAN_ONLY == 0 && DO_CLEAN == 0 )); then
+    if [[ "$PKG_MANAGER" == "apt" ]]; then
+        apt_autoremove_output=$(sudo apt-get -s autoremove 2>/dev/null || true)
+        if grep -q "^Remv " <<< "$apt_autoremove_output"; then
+            ORPHAN_NOTICE=1
+        fi
+    elif [[ "$PKG_MANAGER" == "pacman" ]]; then
+        mapfile -t orphan_packages < <(pacman -Qdtq 2>/dev/null || true)
+        if (( ${#orphan_packages[@]} > 0 )); then
+            ORPHAN_NOTICE=1
+        fi
+    fi
+fi
+
 if command -v notify-send >/dev/null 2>&1; then
     if (( CLEAN_ONLY == 1 )); then
         notify-send "System Cleanup Complete" "Package cleanup finished successfully!" --icon=system-software-update 2>/dev/null || true
@@ -306,13 +333,8 @@ fi
 echo -e "╚═════════════════════════════════════════════════════╝"
 echo -e "\n"
 
-# Check whether APT has packages available for autoremove
-if (( CLEAN_ONLY == 0 && DO_CLEAN == 0 )); then
-    if sudo apt-get -s autoremove | grep -q "^Remv "; then
-        echo
-        echo -e "\e[33m[NOTICE]\e[0m Unused packages are available for removal."
-        echo -e "Run 'upall --clean' to remove them."
-        echo
-    fi
+if (( ORPHAN_NOTICE == 1 )); then
+    echo -e "\e[33m[NOTICE]\e[0m Unused packages are available for removal."
+    echo -e "Run 'upall --clean' to remove them."
+    echo
 fi
-
