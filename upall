@@ -8,11 +8,11 @@ set -euo pipefail
 #               and safely handles APT, Pacman/AUR, Snap, and Flatpak updates.
 # Author:       M. Wait (cybermaxpower) / https://github.com/cybermaxpower/upall
 # License:      MIT License
-# Version:      1.6.7
-# Date:         2026-11-22
+# Version:      1.6.9
+# Date:         2026-12-03
 # ==============================================================================
 
-VERSION="1.6.7"
+VERSION="1.6.9"
 FULL_UPGRADE=0
 CLEAN_ONLY=0
 DO_CLEAN=0
@@ -305,3 +305,14 @@ else
 fi
 echo -e "╚═════════════════════════════════════════════════════╝"
 echo -e "\n"
+
+# Check whether APT has packages available for autoremove
+if (( CLEAN_ONLY == 0 && DO_CLEAN == 0 )); then
+    if sudo apt-get -s autoremove | grep -q "^Remv "; then
+        echo
+        echo -e "\e[33m[NOTICE]\e[0m Unused packages are available for removal."
+        echo -e "Run 'upall --clean' to remove them."
+        echo
+    fi
+fi
+
