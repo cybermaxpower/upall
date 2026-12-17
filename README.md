@@ -2,8 +2,8 @@
 Update everything at once. ***upall*** is a simple Linux update utility that brings system packages, Flatpaks, and Snaps together under a single command.
 
 <p align="center">
-  <img src="screenshot.png" width="600" alt="Script Screenshot"><br>
-  <em>Example run on a Debian/Ubuntu-based system (also supports Arch-based distros).</em>
+  <img src="screenshot.png" width="600" alt="upall terminal screenshot"><br>
+  <em>Example run on a Debian-based system (also auto-detects Arch-based distros and Snaps when installed).</em>
 </p>
 
 ## 🌟 Overview
