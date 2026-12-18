@@ -79,13 +79,14 @@ upall
 
 ### Command-Line Options
 ```text
--h, --help          Show this help message and exit
--v, --version       Show version number and exit
--a, --about         Show author, license, and repository details
--f, --full          Use 'apt full-upgrade -y' on Debian/Ubuntu (no effect on Arch)
--c, --clean         Clean APT orphans/cache (or paccache on Arch) and unused Flatpaks
--u, --clean-update  Run updates first, then clean up old packages
-    --full-clean    Perform a full APT upgrade followed by cleanup
+-h, --help            Show this help message and exit
+-v, --version         Show version number and exit
+-a, --about           Show author, license, and repository details
+-f, --full            Use 'apt full-upgrade -y' on Debian/Ubuntu (no effect on Arch)
+-c, --clean           Clean APT orphans/cache (or paccache on Arch) and unused Flatpaks
+-u, --clean-update    Run updates first, then clean up old packages
+    --frontend MODE   Set debconf frontend for APT (Debian/Ubuntu only)
+    --full-clean      Perform a full APT upgrade followed by cleanup
 ```
 
 ---
