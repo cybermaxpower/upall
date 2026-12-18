@@ -8,16 +8,17 @@ set -euo pipefail
 #               and safely handles APT, Pacman/AUR, Snap, and Flatpak updates.
 # Author:       M. Wait (cybermaxpower) / https://github.com/cybermaxpower/upall
 # License:      MIT License
-# Version:      1.6.9
-# Date:         2026-12-17
+# Version:      1.6.10
+# Date:         2026-12-18
 # ==============================================================================
 
-VERSION="1.6.9"
+VERSION="1.6.10"
 FULL_UPGRADE=0
 CLEAN_ONLY=0
 DO_CLEAN=0
 CLEAN_UPDATE=0
 FULL_CLEAN=0
+DEBIAN_FRONTEND_MODE="${UPALL_DEBIAN_FRONTEND:-noninteractive}"
 
 # ==========================================
 # 0. PARSE COMMAND-LINE ARGUMENTS
@@ -35,13 +36,15 @@ Usage: upall [OPTION]
 Automated universal system updater for Debian/Ubuntu and Arch-based Linux.
 
 Options:
-  -h, --help          Show this help message and exit
-  -v, --version       Show version number and exit
-  -a, --about         Show author, license, and repository details
-  -f, --full          Use 'apt full-upgrade -y' on Debian/Ubuntu (no effect on Arch)
-  -c, --clean         Remove APT/Pacman orphans, clean package caches, and unused Flatpaks
-  -u, --clean-update  Run updates first, then clean up old packages
-      --full-clean    Perform a full APT upgrade followed by cleanup
+  -h, --help            Show this help message and exit
+  -v, --version         Show version number and exit
+  -a, --about           Show author, license, and repository details
+  -f, --full            Use 'apt full-upgrade -y' on Debian/Ubuntu (no effect on Arch)
+  -c, --clean           Remove APT/Pacman orphans, clean package caches, and unused Flatpaks
+  -u, --clean-update    Run updates first, then clean up old packages
+      --frontend MODE   Set debconf frontend for APT (Debian/Ubuntu only)
+      --full-clean      Perform a full APT upgrade followed by cleanup
+
 HELP
             exit 0
             ;;
@@ -63,6 +66,11 @@ ABOUT
         -u|--clean-update)
             CLEAN_UPDATE=1
             DO_CLEAN=1
+            ;;
+        --frontend)
+            [[ -n "${2:-}" ]] || { echo "Missing value for --frontend" >&2; exit 1; }
+            DEBIAN_FRONTEND_MODE="$2"
+            shift
             ;;
         --full-clean)
             FULL_CLEAN=1
@@ -122,6 +130,18 @@ if [[ -z "$PKG_MANAGER" ]]; then
     fi
 fi
 
+# Normalize and validate DEBIAN_FRONTEND_MODE for APT/debconf runs
+DEBIAN_FRONTEND_MODE="${DEBIAN_FRONTEND_MODE,,}"
+case "$DEBIAN_FRONTEND_MODE" in
+    dialog|noninteractive|readline|text|gnome|kde|editor)
+        ;;
+    *)
+        echo -e "\e[31m[ERROR]\e[0m Invalid frontend mode: '$DEBIAN_FRONTEND_MODE'." >&2
+        echo "Valid modes: dialog, noninteractive, readline, text, gnome, kde, editor." >&2
+        exit 1
+        ;;
+esac
+
 # ==========================================
 # LOCK CHECK FUNCTION
 # ==========================================
@@ -164,9 +184,28 @@ wait_for_lock() {
 # ==========================================
 clear
 
-echo -e "\e[34m[INIT]\e[0m Requesting administrative privileges..."
+echo -e "\e[94m[INIT]\e[0m Requesting administrative privileges..."
 sudo -v
-while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
+
+KEEPALIVE_PID=""
+cleanup_keepalive() {
+    local exit_code=$?
+    if [[ -n "${KEEPALIVE_PID:-}" ]]; then
+        kill "$KEEPALIVE_PID" 2>/dev/null || true
+        wait "$KEEPALIVE_PID" 2>/dev/null || true
+    fi
+    return "$exit_code"
+}
+trap cleanup_keepalive EXIT
+
+(
+    while true; do
+        sudo -n true 2>/dev/null || exit 0
+        sleep 60
+        kill -0 "$$" 2>/dev/null || exit 0
+    done
+) 2>/dev/null &
+KEEPALIVE_PID=$!
 
 clear
 
@@ -175,7 +214,7 @@ clear
 # ==========================================
 echo -e "╔═════════════════════════════════════════════════════╗"
 if (( CLEAN_ONLY == 1 )); then
-    echo -e "║               \e[34mStarting System Cleanup...\e[0m            ║"
+    echo -e "║               \e[94mStarting System Cleanup...\e[0m            ║"
 elif (( FULL_CLEAN == 1 )); then
     echo -e "║         \e[32mStarting Full Upgrade & Cleanup...\e[0m          ║"
 elif (( CLEAN_UPDATE == 1 )); then
@@ -191,27 +230,30 @@ echo -e "\e[32m[DETECTED]\e[0m $DISTRO_NAME ($PKG_MANAGER)"
 wait_for_lock
 
 if [[ "$PKG_MANAGER" == "apt" ]]; then
-    if (( CLEAN_ONLY == 0 )); then
-        if (( FULL_UPGRADE == 1 )); then
-            echo -e "\e[33m[MODE]\e[0m Running full distribution upgrade (apt full-upgrade)..."
-            sudo apt update && sudo apt full-upgrade -y
-        else
-            sudo apt update && sudo apt upgrade -y
-        fi
-    fi
+    apt_cmd=(sudo env "DEBIAN_FRONTEND=$DEBIAN_FRONTEND_MODE" apt)
 
-    if (( DO_CLEAN == 1 )); then
-        echo -e "\e[34m[MAINTENANCE]\e[0m Cleaning up orphaned APT packages and package cache..."
-        sudo apt autoremove -y && sudo apt clean
+if (( CLEAN_ONLY == 0 )); then
+    if (( FULL_UPGRADE == 1 )); then
+        echo -e "\e[33m[MODE]\e[0m Running full distribution upgrade (apt full-upgrade)..."
+        sudo apt update && "${apt_cmd[@]}" full-upgrade -y
+    else
+        sudo apt update && "${apt_cmd[@]}" upgrade -y
     fi
+fi
+
+if (( DO_CLEAN == 1 )); then
+    echo -e "\e[94m[MAINTENANCE]\e[0m Cleaning up orphaned APT packages and package cache..."
+    "${apt_cmd[@]}" autoremove -y && sudo apt clean
+fi
+
 
 elif [[ "$PKG_MANAGER" == "pacman" ]]; then
     if (( CLEAN_ONLY == 0 )); then
         if command -v yay >/dev/null 2>&1; then
-            echo -e "\e[34m[AUR]\e[0m Updating with yay..."
+            echo -e "\e[94m[AUR]\e[0m Updating with yay..."
             yay -Syu --noconfirm --answerdiff None --answeredit None
         elif command -v paru >/dev/null 2>&1; then
-            echo -e "\e[34m[AUR]\e[0m Updating with paru..."
+            echo -e "\e[94m[AUR]\e[0m Updating with paru..."
             paru -Syu --noconfirm --fm=no
         else
             sudo pacman -Syu --noconfirm
@@ -223,14 +265,14 @@ elif [[ "$PKG_MANAGER" == "pacman" ]]; then
         mapfile -t orphan_packages < <(pacman -Qdtq 2>/dev/null || true)
 
         if (( ${#orphan_packages[@]} > 0 )); then
-            echo -e "\e[34m[MAINTENANCE]\e[0m Removing orphaned Pacman packages..."
+            echo -e "\e[94m[MAINTENANCE]\e[0m Removing orphaned Pacman packages..."
             sudo pacman -Rns --noconfirm "${orphan_packages[@]}"
         else
-            echo -e "\e[34m[MAINTENANCE]\e[0m No orphaned Pacman packages found."
+            echo -e "\e[94m[MAINTENANCE]\e[0m No orphaned Pacman packages found."
         fi
 
         if command -v paccache >/dev/null 2>&1; then
-            echo -e "\e[34m[MAINTENANCE]\e[0m Trimming old Pacman package cache with paccache..."
+            echo -e "\e[94m[MAINTENANCE]\e[0m Trimming old Pacman package cache with paccache..."
             sudo paccache -r || echo -e "\e[33m[WARN]\e[0m paccache encountered an issue."
         else
             echo -e "\e[33m[WARN]\e[0m 'paccache' not found (install pacman-contrib for gentle cache cleanup)."
@@ -245,7 +287,7 @@ echo -e "\n"
 # ==========================================
 if (( CLEAN_ONLY == 0 )) && command -v snap >/dev/null 2>&1 && systemctl is-active --quiet snapd; then
     echo -e "╔═════════════════════════════════════════════════════╗"
-    echo -e "║                 \e[34mRefreshing Snaps...\e[0m                 ║"
+    echo -e "║                 \e[94mRefreshing Snaps...\e[0m                 ║"
     echo -e "╚═════════════════════════════════════════════════════╝"
     echo -e "\n"
 
@@ -285,7 +327,7 @@ if command -v flatpak >/dev/null 2>&1; then
     fi
 
     if (( DO_CLEAN == 1 )); then
-        echo -e "\e[34m[MAINTENANCE]\e[0m Removing unused Flatpak runtimes and libraries..."
+        echo -e "\e[94m[MAINTENANCE]\e[0m Removing unused Flatpak runtimes and libraries..."
         flatpak uninstall --unused -y || echo -e "\e[33m[WARN]\e[0m Flatpak cleanup skipped or encountered an issue."
     fi
 
