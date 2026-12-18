@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ==============================================================================
+# ===============================================================================
 # Script Name:  upall
 # Description:  Automated universal system updater for Linux. Automatically
 #               detects the OS base (Debian/Ubuntu or Arch) via /etc/os-release
@@ -10,7 +10,7 @@ set -euo pipefail
 # License:      MIT License
 # Version:      1.6.10
 # Date:         2026-12-18
-# ==============================================================================
+# ===============================================================================
 
 VERSION="1.6.10"
 FULL_UPGRADE=0
